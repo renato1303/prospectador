@@ -110,7 +110,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </h2>
 
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Variáveis disponíveis: <code className="text-indigo-600 dark:text-indigo-400 font-bold">{'{nome_empresa}'}</code>,{' '}
+            Variáveis disponíveis: <code className="text-indigo-600 dark:text-indigo-400 font-bold">{'{saudacao}'}</code>,{' '}
+            <code className="text-indigo-600 dark:text-indigo-400 font-bold">{'{nome_empresa}'}</code>,{' '}
             <code className="text-indigo-600 dark:text-indigo-400 font-bold">{'{cidade}'}</code>,{' '}
             <code className="text-indigo-600 dark:text-indigo-400 font-bold">{'{segmento}'}</code>
           </p>

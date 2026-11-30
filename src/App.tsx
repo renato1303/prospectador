@@ -200,8 +200,17 @@ export default function App() {
       template = settings.whatsappTemplateSite || DEFAULT_SETTINGS.whatsappTemplateSite;
     }
 
+    const hour = new Date().getHours();
+    let saudacao = 'Bom dia';
+    if (hour >= 12 && hour < 18) {
+      saudacao = 'Boa tarde';
+    } else if (hour >= 18) {
+      saudacao = 'Boa noite';
+    }
+
     let text = customText || template;
     text = text
+      .replace(/{saudacao}/g, saudacao)
       .replace(/{nome_empresa}/g, lead.name)
       .replace(/{cidade}/g, lead.city)
       .replace(/{segmento}/g, lead.segment);

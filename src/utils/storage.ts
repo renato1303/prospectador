@@ -12,9 +12,9 @@ export const DEFAULT_COLUMNS: KanbanColumn[] = [
 export const DEFAULT_SETTINGS: AppSettings = {
   googlePlacesApiKey: '',
   geminiApiKey: '',
-  whatsappTemplate: 'Olá {nome_empresa}! Sou especialista em desenvolvimento web. Pesquisando empresas de {segmento} em {cidade}, notei que vocês ainda não possuem um site profissional próprio. Ter um site aumenta muito a credibilidade e traz novos clientes pelo Google. Podemos conversar 5 minutinhos sobre isso?',
-  whatsappTemplateSocial: 'Olá {nome_empresa}! Sou especialista em desenvolvimento web. Vi o perfil de vocês na internet e notei que o contato hoje é só por rede social. Um site próprio, que aparece no Google quando alguém busca por {segmento} em {cidade}, traz mais clientes e credibilidade. Posso te mostrar uma ideia em 5 minutinhos?',
-  whatsappTemplateSite: 'Olá {nome_empresa}! Sou especialista em desenvolvimento web. Dei uma olhada no site de vocês e vi algumas oportunidades de melhorar velocidade, visual no celular e aparecer melhor no Google em {cidade}. Posso te enviar uma análise rápida, sem compromisso?',
+  whatsappTemplate: '{saudacao} tudo bem? Aqui é o Renato. Pesquisei por empresas de {segmento} em {cidade} no Google e não encontrei um site da {nome_empresa}.\n\nPosso criar um para vocês sem custo pela criação. O único valor é o plano de hospedagens da Wix, que você paga direto para eles. Como sou parceiro deles consigo liberar um cupom de desconto também.\n\nEstou construindo um portfólio de sites e por esse motivo não haveria custo de minha mão de obra.\n\nFaz sentido para você continuar essa conversa?',
+  whatsappTemplateSocial: '{saudacao} tudo bem? Aqui é o Renato. Pesquisei por empresas de {segmento} em {cidade} no Google e vi que a {nome_empresa} usa apenas redes sociais.\n\nPosso criar um site profissional para vocês sem custo pela criação. O único valor é o plano de hospedagens da Wix, que você paga direto para eles. Como sou parceiro deles consigo liberar um cupom de desconto também.\n\nEstou construindo um portfólio de sites e por esse motivo não haveria custo de minha mão de obra.\n\nFaz sentido para você continuar essa conversa?',
+  whatsappTemplateSite: '{saudacao} tudo bem? Aqui é o Renato. Pesquisei por empresas de {segmento} em {cidade} no Google e encontrei o site da {nome_empresa}.\n\nDei uma olhada e vi oportunidades de melhorar velocidade, visual no celular e conversão. Posso te enviar algumas ideias rápidas sem compromisso?\n\nFaz sentido para você continuar essa conversa?',
   theme: 'light',
 };
 
