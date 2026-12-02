@@ -10,6 +10,7 @@ interface ImportScreenProps {
   onAddLeadsBatch: (leads: Partial<Lead>[]) => { addedCount: number; skippedCount: number };
   onSaveSearchQuery: (query: SearchQuery) => void;
   showToast?: (message: string, type: 'success' | 'error') => void;
+  onGoToKanban?: () => void;
 }
 
 interface MappedColumns {
@@ -49,6 +50,7 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
   savedLeads,
   onAddLeadsBatch,
   showToast,
+  onGoToKanban,
 }) => {
   const [step, setStep] = useState<'upload' | 'mapping' | 'preview' | 'success'>('upload');
   const [fileName, setFileName] = useState('');
@@ -72,6 +74,7 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
 
   const [defaultSegment, setDefaultSegment] = useState('');
   const [defaultCity, setDefaultCity] = useState('');
+  const [leadOrigin, setLeadOrigin] = useState<'Anúncio' | 'Prospecção'>('Anúncio');
 
   // Preview & Results
   const [parsedRows, setParsedRows] = useState<ParsedRow[]>([]);
@@ -369,7 +372,7 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
       googleMapsUri: r.mapsUrl,
       websiteUri: r.website,
       status: r.webStatus,
-      tags: ['Importação', WEBSITE_STATUS_LABELS[r.webStatus]],
+      tags: ['Importação', WEBSITE_STATUS_LABELS[r.webStatus], leadOrigin],
       notes: `Importado de planilha: ${fileName}`,
     }));
 
@@ -511,7 +514,19 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 pt-2">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Origem dos leads</label>
+              <select
+                value={leadOrigin}
+                onChange={(e) => setLeadOrigin(e.target.value as 'Anúncio' | 'Prospecção')}
+                className="w-full rounded-xl border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/60 dark:bg-indigo-950/30 px-3 py-2.5 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="Anúncio">Anúncio</option>
+                <option value="Prospecção">Prospecção</option>
+              </select>
+            </div>
+
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Linha do Cabeçalho</label>
               <select
@@ -728,7 +743,18 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Origem dos leads:</span>
+                <select
+                  value={leadOrigin}
+                  onChange={(e) => setLeadOrigin(e.target.value as 'Anúncio' | 'Prospecção')}
+                  className="bg-transparent text-xs font-bold text-indigo-600 dark:text-indigo-400 focus:outline-none cursor-pointer"
+                >
+                  <option value="Anúncio" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Anúncio</option>
+                  <option value="Prospecção" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Prospecção</option>
+                </select>
+              </div>
               <button
                 onClick={() => setStep('mapping')}
                 className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-medium"
@@ -867,8 +893,11 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
             </button>
             <button
               onClick={() => {
-                // Navigate to Kanban or reload
-                window.location.reload();
+                if (onGoToKanban) {
+                  onGoToKanban();
+                } else {
+                  setStep('upload');
+                }
               }}
               className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl text-sm shadow-lg shadow-indigo-600/25 transition-all"
             >

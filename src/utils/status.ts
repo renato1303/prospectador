@@ -24,6 +24,31 @@ export function normalizePhone(phone?: string): string {
   return phone.replace(/\D/g, '');
 }
 
+export function normalizeBrPhone(phone?: string): string {
+  const digits = normalizePhone(phone);
+  if (!digits) return '';
+  if (digits.length <= 11) {
+    return '55' + digits;
+  }
+  return digits;
+}
+
+export function safeExternalUrl(url?: string): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function isBrazilianMobile(phoneStr?: string): boolean {
   if (!phoneStr) return false;
   const digits = normalizePhone(phoneStr);

@@ -5,6 +5,8 @@ export interface Interaction {
   timestamp: string;
   type: 'column_change' | 'whatsapp' | 'note' | 'created' | 'tag_change' | 'followup_change' | 'deal_change';
   description: string;
+  source?: string;
+  sentAt?: string;
 }
 
 export interface Lead {

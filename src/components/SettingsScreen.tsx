@@ -1,12 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppSettings } from '../types';
-import { Key, MessageSquare, Download, Upload, CheckCircle2, ShieldAlert, Trash2, RefreshCw } from 'lucide-react';
-import { exportBackupJSON, importBackupJSON, saveLeads, saveColumns, DEFAULT_COLUMNS } from '../utils/storage';
+import {
+  Key,
+  MessageSquare,
+  Download,
+  Upload,
+  CheckCircle2,
+  ShieldAlert,
+  Trash2,
+  RefreshCw,
+  Webhook,
+  Copy,
+  Check,
+} from 'lucide-react';
 
 interface SettingsScreenProps {
   settings: AppSettings;
+  appUrl: string;
   onUpdateSettings: (newSettings: Partial<AppSettings>) => void;
-  onDataImported: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (jsonStr: string) => Promise<boolean>;
+  onRestoreDefaultColumns: () => Promise<void>;
+  onClearAllLeads: () => Promise<void>;
   askConfirm: (
     title: string,
     message: string,
@@ -20,8 +35,12 @@ interface SettingsScreenProps {
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   settings,
+  appUrl,
   onUpdateSettings,
-  onDataImported,
+  onExportBackup,
+  onImportBackup,
+  onRestoreDefaultColumns,
+  onClearAllLeads,
   askConfirm,
   showToast,
 }) => {
@@ -31,6 +50,48 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [whatsappTemplateSocial, setWhatsappTemplateSocial] = useState(settings.whatsappTemplateSocial || '');
   const [whatsappTemplateSite, setWhatsappTemplateSite] = useState(settings.whatsappTemplateSite || '');
   const [savedMessage, setSavedMessage] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<'url' | 'leadsCurl' | 'contactCurl' | null>(null);
+
+  useEffect(() => {
+    setGooglePlacesApiKey(settings.googlePlacesApiKey);
+    setGeminiApiKey(settings.geminiApiKey);
+    setWhatsappTemplate(settings.whatsappTemplate);
+    setWhatsappTemplateSocial(settings.whatsappTemplateSocial || '');
+    setWhatsappTemplateSite(settings.whatsappTemplateSite || '');
+  }, [settings]);
+
+  const publicBaseUrl = (appUrl || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
+  const healthEndpoint = `${publicBaseUrl}/api/n8n/health`;
+  const leadsEndpoint = `${publicBaseUrl}/api/n8n/leads`;
+  const contactEndpoint = `${publicBaseUrl}/api/n8n/contact`;
+  const replyEndpoint = `${publicBaseUrl}/api/n8n/reply`;
+
+  const leadsCurlExample = `curl -X GET "${leadsEndpoint}?column=novo_lead&tag=An%C3%BAncio&limit=30" \\
+  -H "x-api-key: SEU_SECRET_N8N_API_KEY"`;
+
+  const contactCurlExample = `curl -X POST "${contactEndpoint}" \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: SEU_SECRET_N8N_API_KEY" \\
+  -d '{
+    "leadId": "ID_DO_LEAD_OU_OPCIONAL",
+    "phone": "5563999998888",
+    "name": "Refrigeração Nunes",
+    "status": "enviado",
+    "sentAt": "2026-12-01T14:30:00.000Z",
+    "message": "Boa tarde, tudo bem? Aqui é o Renato...",
+    "source": "n8n-whatsapp"
+  }'`;
+
+  const handleCopy = async (text: string, which: 'url' | 'leadsCurl' | 'contactCurl') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(which);
+      setTimeout(() => setCopiedKey(null), 2000);
+      showToast('Copiado para a área de transferência.', 'success');
+    } catch {
+      showToast('Não foi possível copiar automaticamente.', 'error');
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,23 +111,25 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const content = event.target?.result as string;
-      if (content && importBackupJSON(content)) {
+      if (content && (await onImportBackup(content))) {
         showToast('Backup importado com sucesso!', 'success');
-        onDataImported();
       } else {
         showToast('Erro ao importar arquivo de backup. Verifique se o formato JSON é válido.', 'error');
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   return (
     <div className="p-8 max-w-4xl mx-auto space-y-8 animate-in fade-in duration-300">
       <div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Configurações do LeadSite</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Gerencie suas chaves de API, templates de WhatsApp por tipo de lead e backup de dados.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Gerencie suas chaves de API, templates de WhatsApp, integração com n8n e backup de dados.
+        </p>
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
@@ -90,7 +153,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Gemini API Key (Para análises de planilhas e pitches com IA)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Gemini API Key (Para análises de planilhas e pitches com IA)
+              </label>
               <input
                 type="password"
                 value={geminiApiKey}
@@ -122,7 +187,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <textarea
                 value={whatsappTemplate}
                 onChange={(e) => setWhatsappTemplate(e.target.value)}
-                rows={3}
+                rows={4}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"
               />
             </div>
@@ -132,7 +197,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <textarea
                 value={whatsappTemplateSocial}
                 onChange={(e) => setWhatsappTemplateSocial(e.target.value)}
-                rows={3}
+                rows={4}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"
               />
             </div>
@@ -142,7 +207,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <textarea
                 value={whatsappTemplateSite}
                 onChange={(e) => setWhatsappTemplateSite(e.target.value)}
-                rows={3}
+                rows={4}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"
               />
             </div>
@@ -167,19 +232,107 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </div>
       </form>
 
+      {/* n8n Integration Card */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-5">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Webhook className="w-5 h-5 text-indigo-500" /> Integração n8n
+          </h2>
+        </div>
+
+        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+          Configure o nó <strong>HTTP Request</strong> no n8n para registrar envios e respostas de WhatsApp diretamente no CRM em tempo real.
+          Todas as rotas exigem o cabeçalho <code className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">x-api-key</code>{' '}
+          igual ao secret <code className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">N8N_API_KEY</code> definido nas variáveis
+          de ambiente do servidor (Cloud Run / Secrets do AI Studio). A chave nunca fica salva no navegador.
+        </p>
+
+        <div className="space-y-2">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">URL pública do CRM</label>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={publicBaseUrl}
+              className="flex-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 px-4 py-2.5 text-sm font-mono text-slate-900 dark:text-white"
+            />
+            <button
+              type="button"
+              onClick={() => handleCopy(publicBaseUrl, 'url')}
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-medium transition-all"
+            >
+              {copiedKey === 'url' ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+              {copiedKey === 'url' ? 'Copiado' : 'Copiar'}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 truncate" title={healthEndpoint}>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 mr-1.5">GET</span>/api/n8n/health
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 truncate" title={leadsEndpoint}>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 mr-1.5">GET</span>/api/n8n/leads
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 truncate" title={contactEndpoint}>
+              <span className="font-bold text-indigo-600 dark:text-indigo-400 mr-1.5">POST</span>/api/n8n/contact
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 truncate" title={replyEndpoint}>
+              <span className="font-bold text-indigo-600 dark:text-indigo-400 mr-1.5">POST</span>/api/n8n/reply
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Exemplo de curl para buscar fila — GET /api/n8n/leads
+            </label>
+            <button
+              type="button"
+              onClick={() => handleCopy(leadsCurlExample, 'leadsCurl')}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 rounded-lg text-xs font-medium transition-all"
+            >
+              {copiedKey === 'leadsCurl' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedKey === 'leadsCurl' ? 'Copiado' : 'Copiar curl'}
+            </button>
+          </div>
+          <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed border border-slate-800">
+            {leadsCurlExample}
+          </pre>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Exemplo de curl para registrar envio — POST /api/n8n/contact
+            </label>
+            <button
+              type="button"
+              onClick={() => handleCopy(contactCurlExample, 'contactCurl')}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 rounded-lg text-xs font-medium transition-all"
+            >
+              {copiedKey === 'contactCurl' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedKey === 'contactCurl' ? 'Copiado' : 'Copiar curl'}
+            </button>
+          </div>
+          <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed border border-slate-800">
+            {contactCurlExample}
+          </pre>
+        </div>
+      </div>
+
       {/* Backup & Restore Card */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-6">
         <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <ShieldAlert className="w-5 h-5 text-amber-500" /> Backup, Restauração e Limpeza de Dados
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Seus dados (leads, histórico, colunas e configurações) são salvos no navegador. Você pode exportar um backup, restaurar ou limpar todos os leads do CRM.
+          Você pode exportar um backup completo em JSON, restaurar seus dados, redefinir as colunas padrão ou limpar todos os leads do CRM.
         </p>
 
         <div className="flex flex-wrap items-center gap-4 pt-2">
           <button
             type="button"
-            onClick={exportBackupJSON}
+            onClick={onExportBackup}
             className="flex items-center gap-2 px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-medium rounded-xl text-sm transition-all"
           >
             <Download className="w-4 h-4" /> Exportar Backup JSON
@@ -193,9 +346,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <button
             type="button"
             onClick={() => {
-              saveColumns(DEFAULT_COLUMNS);
-              onDataImported();
-              showToast('Colunas padrão do CRM restauradas com sucesso!', 'success');
+              onRestoreDefaultColumns();
             }}
             className="flex items-center gap-2 px-5 py-2.5 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-medium rounded-xl text-sm transition-all"
           >
@@ -209,9 +360,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 'Apagar Todos os Leads',
                 'ATENÇÃO: Deseja apagar TODOS os leads salvos no CRM? Esta ação não pode ser desfeita.',
                 () => {
-                  saveLeads([]);
-                  onDataImported();
-                  showToast('Todos os leads do CRM foram apagados.', 'success');
+                  onClearAllLeads();
                 },
                 'Apagar tudo',
                 'Cancelar',

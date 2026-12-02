@@ -531,16 +531,7 @@ export const KanbanScreen: React.FC<KanbanScreenProps> = ({
                       onSelect={() => onSelectLead(lead)}
                       onWhatsApp={() => onOpenWhatsApp(lead)}
                       onAiPitch={() => onOpenAiPitch(lead)}
-                      onDelete={() => {
-                        askConfirm(
-                          'Excluir Lead',
-                          `Tem certeza que deseja excluir o lead "${lead.name}"?`,
-                          () => {
-                            onDeleteLead(lead.id);
-                            showToast('Lead excluído.', 'success');
-                          }
-                        );
-                      }}
+                      onDelete={() => onDeleteLead(lead.id)}
                       isJustDragged={isJustDragged}
                     />
                   )}

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Phone, MapPin, Star, Tag, Calendar, DollarSign, Clock, MessageSquare, AlertCircle, Trash2, Globe } from 'lucide-react';
 import { Lead, KanbanColumn } from '../types';
-import { WEBSITE_STATUS_LABELS, WEBSITE_STATUS_COLORS } from '../utils/status';
+import { WEBSITE_STATUS_LABELS, WEBSITE_STATUS_COLORS, safeExternalUrl } from '../utils/status';
 
 interface LeadDetailModalProps {
   lead: Lead;
@@ -112,20 +112,7 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => {
-                if (askConfirm) {
-                  askConfirm(
-                    'Excluir Lead',
-                    `Tem certeza que deseja excluir o lead "${lead.name}"?`,
-                    () => {
-                      onDeleteLead(lead.id);
-                    }
-                  );
-                } else {
-                  onDeleteLead(lead.id);
-                  onClose();
-                }
-              }}
+              onClick={() => onDeleteLead(lead.id)}
               className="flex items-center gap-1.5 px-3 py-2 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-600 dark:text-rose-400 rounded-xl text-xs font-medium transition-colors"
               title="Excluir Lead"
             >
@@ -156,9 +143,9 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
               >
                 <MessageSquare className="w-4 h-4" /> Gerar Pitch com IA
               </button>
-              {lead.googleMapsUri && (
+              {safeExternalUrl(lead.googleMapsUri) && (
                 <a
-                  href={lead.googleMapsUri}
+                  href={safeExternalUrl(lead.googleMapsUri)!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-xl text-sm transition-all"
@@ -188,9 +175,9 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
               </div>
               <div className="col-span-2 sm:col-span-3">
                 <span className="text-xs text-slate-500 dark:text-slate-400 block mb-1">Website / Link</span>
-                {lead.websiteUri ? (
+                {safeExternalUrl(lead.websiteUri) ? (
                   <a
-                    href={lead.websiteUri.startsWith('http') ? lead.websiteUri : `https://${lead.websiteUri}`}
+                    href={safeExternalUrl(lead.websiteUri)!}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1.5 break-all"

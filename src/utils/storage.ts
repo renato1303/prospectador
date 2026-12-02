@@ -123,8 +123,15 @@ export function saveSettings(settings: AppSettings): void {
   }
 }
 
-export function exportBackupJSON(): void {
-  const backup = {
+export interface BackupPayload {
+  leads: Lead[];
+  columns?: KanbanColumn[];
+  searches?: SearchQuery[];
+  settings?: Partial<AppSettings>;
+}
+
+export function exportBackupJSON(overrideData?: BackupPayload): void {
+  const backup = overrideData || {
     leads: loadLeads(),
     columns: loadColumns(),
     searches: loadSearches(),
@@ -139,25 +146,56 @@ export function exportBackupJSON(): void {
   URL.revokeObjectURL(url);
 }
 
-export function importBackupJSON(jsonStr: string): boolean {
+export function parseBackupJSON(jsonStr: string): BackupPayload | null {
   try {
     const backup = JSON.parse(jsonStr);
     if (backup && Array.isArray(backup.leads)) {
-      localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(backup.leads));
-      if (Array.isArray(backup.columns)) {
-        localStorage.setItem(STORAGE_KEYS.COLUMNS, JSON.stringify(backup.columns));
-      }
-      if (Array.isArray(backup.searches)) {
-        localStorage.setItem(STORAGE_KEYS.SEARCHES, JSON.stringify(backup.searches));
-      }
-      if (backup.settings) {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(backup.settings));
-      }
-      return true;
+      return {
+        leads: backup.leads,
+        columns: Array.isArray(backup.columns) ? backup.columns : undefined,
+        searches: Array.isArray(backup.searches) ? backup.searches : undefined,
+        settings: backup.settings && typeof backup.settings === 'object' ? backup.settings : undefined,
+      };
     }
-    return false;
+    return null;
+  } catch (e) {
+    console.error('Error parsing backup:', e);
+    return null;
+  }
+}
+
+export function importBackupJSON(jsonStr: string): boolean {
+  const backup = parseBackupJSON(jsonStr);
+  if (!backup) return false;
+  try {
+    localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(backup.leads));
+    if (backup.columns) {
+      localStorage.setItem(STORAGE_KEYS.COLUMNS, JSON.stringify(backup.columns));
+    }
+    if (backup.searches) {
+      localStorage.setItem(STORAGE_KEYS.SEARCHES, JSON.stringify(backup.searches));
+    }
+    if (backup.settings) {
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify({ ...DEFAULT_SETTINGS, ...backup.settings }));
+    }
+    return true;
   } catch (e) {
     console.error('Error importing backup:', e);
     return false;
+  }
+}
+
+export function hasLocalStorageData(): { leadsCount: number; searchesCount: number } {
+  try {
+    const rawLeads = localStorage.getItem(STORAGE_KEYS.LEADS);
+    const rawSearches = localStorage.getItem(STORAGE_KEYS.SEARCHES);
+    const parsedLeads = rawLeads ? JSON.parse(rawLeads) : [];
+    const parsedSearches = rawSearches ? JSON.parse(rawSearches) : [];
+    return {
+      leadsCount: Array.isArray(parsedLeads) ? parsedLeads.length : 0,
+      searchesCount: Array.isArray(parsedSearches) ? parsedSearches.length : 0,
+    };
+  } catch {
+    return { leadsCount: 0, searchesCount: 0 };
   }
 }

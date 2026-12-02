@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileSpreadsheet, Kanban, History, BarChart3, Settings, Building2, Sun, Moon } from 'lucide-react';
+import { FileSpreadsheet, Kanban, History, BarChart3, Settings, Building2, Sun, Moon, LogOut } from 'lucide-react';
 import { AppSettings } from '../types';
 
 interface SidebarProps {
@@ -8,6 +8,8 @@ interface SidebarProps {
   settings: AppSettings;
   updateSettings: (newSettings: Partial<AppSettings>) => void;
   savedLeadsCount: number;
+  userEmail?: string | null;
+  onSignOut?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -16,6 +18,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   settings,
   updateSettings,
   savedLeadsCount,
+  userEmail,
+  onSignOut,
 }) => {
   const toggleTheme = () => {
     const newTheme = settings.theme === 'light' ? 'dark' : 'light';
@@ -79,15 +83,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
 
-      <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
-        <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Tema do sistema</span>
-        <button
-          onClick={toggleTheme}
-          className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-          title="Alternar Tema"
-        >
-          {settings.theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
-        </button>
+      <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+        {userEmail && onSignOut && (
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Conta conectada</p>
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate" title={userEmail}>
+                {userEmail}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors shrink-0"
+              title="Sair da conta"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Tema do sistema</span>
+          <button
+            onClick={toggleTheme}
+            className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+            title="Alternar Tema"
+          >
+            {settings.theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+          </button>
+        </div>
       </div>
     </aside>
   );
