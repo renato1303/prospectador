@@ -13,15 +13,27 @@ let cachedClient: SupabaseClient | null = null;
 let initPromise: Promise<{ config: PublicRuntimeConfig; client: SupabaseClient | null }> | null = null;
 
 async function fetchPublicConfig(): Promise<PublicRuntimeConfig> {
-  const fallbackUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || '';
-  const fallbackAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
+  const viteUrl = ((import.meta.env.VITE_SUPABASE_URL as string | undefined) || '').trim();
+  const viteAnonKey = ((import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '').trim();
 
+  // Primary path: Vite build-time public anon env vars (VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY)
+  if (viteUrl && viteAnonKey) {
+    return {
+      supabaseUrl: viteUrl,
+      supabaseAnonKey: viteAnonKey,
+      supabaseConfigured: true,
+      appUrl: window.location.origin,
+      n8nConfigured: true,
+    };
+  }
+
+  // Fallback path: server-provided public runtime config (still only public anon key, never service_role)
   try {
     const res = await fetch('/api/public-config');
     if (res.ok) {
       const data = await res.json();
-      const supabaseUrl = data.supabaseUrl || fallbackUrl;
-      const supabaseAnonKey = data.supabaseAnonKey || fallbackAnonKey;
+      const supabaseUrl = String(data.supabaseUrl || viteUrl || '').trim();
+      const supabaseAnonKey = String(data.supabaseAnonKey || viteAnonKey || '').trim();
       return {
         supabaseUrl,
         supabaseAnonKey,
@@ -31,13 +43,13 @@ async function fetchPublicConfig(): Promise<PublicRuntimeConfig> {
       };
     }
   } catch (err) {
-    console.warn('Could not load /api/public-config, falling back to Vite env:', err);
+    console.warn('Could not load /api/public-config:', err);
   }
 
   return {
-    supabaseUrl: fallbackUrl,
-    supabaseAnonKey: fallbackAnonKey,
-    supabaseConfigured: Boolean(fallbackUrl && fallbackAnonKey),
+    supabaseUrl: viteUrl,
+    supabaseAnonKey: viteAnonKey,
+    supabaseConfigured: false,
     appUrl: window.location.origin,
     n8nConfigured: false,
   };

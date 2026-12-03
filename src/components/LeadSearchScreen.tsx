@@ -291,7 +291,7 @@ export const LeadSearchScreen: React.FC<LeadSearchScreenProps> = ({
       websiteUri: uri,
       status,
       columnId: 'novo_lead',
-      tags: [],
+      tags: ['Anúncio'],
       notes: '',
       dealValue: 0,
       createdAt: new Date().toISOString(),

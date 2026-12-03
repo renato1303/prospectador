@@ -100,3 +100,30 @@ export function classifyWebsite(url?: string): WebsiteStatus {
 
   return 'has_website';
 }
+
+export const DEFAULT_LEAD_TAG = 'Anúncio';
+
+export function hasTagInsensitive(tags: string[] | undefined | null, target: string): boolean {
+  if (!Array.isArray(tags)) return false;
+  const normalize = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  const targetNorm = normalize(target);
+  if (!targetNorm) return false;
+  return tags.some((tag) => normalize(String(tag)) === targetNorm);
+}
+
+export function ensureLeadTag(
+  tags: string[] | undefined | null,
+  requiredTag: string = DEFAULT_LEAD_TAG
+): string[] {
+  const result = Array.isArray(tags) ? tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0) : [];
+  if (!hasTagInsensitive(result, requiredTag)) {
+    result.push(requiredTag);
+  }
+  return result;
+}
+

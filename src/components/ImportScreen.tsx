@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Upload, FileSpreadsheet, Download, CheckCircle2, AlertCircle, Filter, Sparkles, Phone, MapPin, Trash2, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
 import { Lead, AppSettings, SearchQuery, WebsiteStatus } from '../types';
-import { classifyWebsite, WEBSITE_STATUS_LABELS, WEBSITE_STATUS_COLORS, newId, normalizePhone, isBrazilianMobile } from '../utils/status';
+import { classifyWebsite, DEFAULT_LEAD_TAG, ensureLeadTag, WEBSITE_STATUS_LABELS, WEBSITE_STATUS_COLORS, newId, normalizePhone, isBrazilianMobile } from '../utils/status';
 import * as XLSX from 'xlsx';
 
 interface ImportScreenProps {
   settings: AppSettings;
   savedLeads: Lead[];
-  onAddLeadsBatch: (leads: Partial<Lead>[]) => { addedCount: number; skippedCount: number };
+  onAddLeadsBatch: (leads: Partial<Lead>[]) => Promise<{ addedCount: number; skippedCount: number }>;
   onSaveSearchQuery: (query: SearchQuery) => void;
   showToast?: (message: string, type: 'success' | 'error') => void;
   onGoToKanban?: () => void;
@@ -49,6 +49,7 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
   settings,
   savedLeads,
   onAddLeadsBatch,
+  onSaveSearchQuery,
   showToast,
   onGoToKanban,
 }) => {
@@ -81,6 +82,7 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
   const [visibleLimit, setVisibleLimit] = useState(150);
   const [statusFilter, setStatusFilter] = useState<'all' | 'no_website' | 'social_only' | 'has_website'>('all');
   const [importStats, setImportStats] = useState({ added: 0, skipped: 0 });
+  const [importing, setImporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
   // AI Analysis state
@@ -353,7 +355,7 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
     setParsedRows((prev) => prev.filter((r) => r.id !== id));
   };
 
-  const handleImportSelected = () => {
+  const handleImportSelected = async () => {
     const selectedRows = parsedRows.filter((r) => r.selected && !r.existsInCRM);
     if (selectedRows.length === 0) {
       setErrorMessage('Nenhum lead válido selecionado para importação.');
@@ -372,16 +374,39 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
       googleMapsUri: r.mapsUrl,
       websiteUri: r.website,
       status: r.webStatus,
-      tags: ['Importação', WEBSITE_STATUS_LABELS[r.webStatus], leadOrigin],
+      tags: ensureLeadTag(['Importação', WEBSITE_STATUS_LABELS[r.webStatus], leadOrigin], DEFAULT_LEAD_TAG),
       notes: `Importado de planilha: ${fileName}`,
     }));
 
-    const result = onAddLeadsBatch(batch);
-    setImportStats({
-      added: result.addedCount,
-      skipped: result.skippedCount,
-    });
-    setStep('success');
+    setImporting(true);
+    setErrorMessage('');
+    try {
+      const result = await onAddLeadsBatch(batch);
+      if (result.addedCount > 0) {
+        const firstSeg = defaultSegment || selectedRows[0]?.category || fileName || 'Planilha';
+        const firstCity = defaultCity || selectedRows[0]?.city || 'Não informada';
+        onSaveSearchQuery({
+          id: newId(),
+          segment: firstSeg,
+          city: firstCity,
+          neighborhoods: [leadOrigin],
+          timestamp: new Date().toISOString(),
+          totalFound: selectedRows.length,
+          totalNoWebsite: selectedRows.filter((r) => r.webStatus === 'no_website').length,
+        });
+      }
+      setImportStats({
+        added: result.addedCount,
+        skipped: result.skippedCount,
+      });
+      setStep('success');
+    } catch (err: any) {
+      const msg = err?.message || 'Erro ao salvar os leads no Supabase. Tente novamente.';
+      setErrorMessage(msg);
+      showToast?.(msg, 'error');
+    } finally {
+      setImporting(false);
+    }
   };
 
   const downloadTemplate = () => {
@@ -763,10 +788,11 @@ export const ImportScreen: React.FC<ImportScreenProps> = ({
               </button>
               <button
                 onClick={handleImportSelected}
-                disabled={selectedCount === 0}
+                disabled={selectedCount === 0 || importing}
                 className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium rounded-xl text-xs shadow-lg shadow-indigo-600/25 transition-all"
               >
-                Importar {selectedCount} selecionados para o CRM
+                {importing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {importing ? 'Salvando no Supabase...' : `Importar ${selectedCount} selecionados para o CRM`}
               </button>
             </div>
           </div>

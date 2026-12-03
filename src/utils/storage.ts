@@ -1,4 +1,5 @@
 import { Lead, KanbanColumn, SearchQuery, AppSettings } from '../types';
+import { DEFAULT_LEAD_TAG, ensureLeadTag, hasTagInsensitive } from './status';
 
 export const DEFAULT_COLUMNS: KanbanColumn[] = [
   { id: 'novo_lead', title: 'Novo Lead', color: 'bg-blue-500/10 text-blue-600 border-blue-200 dark:border-blue-800', order: 0 },
@@ -63,11 +64,16 @@ export function loadLeads(): Lead[] {
     const firstColId = cols[0]?.id || 'novo_lead';
     let needsSave = false;
     const repaired = leads.map((l) => {
+      let next = l;
       if (!l.columnId || !colIds.has(l.columnId)) {
         needsSave = true;
-        return { ...l, columnId: firstColId };
+        next = { ...next, columnId: firstColId };
       }
-      return l;
+      if (!hasTagInsensitive(next.tags, DEFAULT_LEAD_TAG)) {
+        needsSave = true;
+        next = { ...next, tags: ensureLeadTag(next.tags, DEFAULT_LEAD_TAG) };
+      }
+      return next;
     });
     if (needsSave) {
       localStorage.setItem(STORAGE_KEYS.LEADS, JSON.stringify(repaired));
@@ -151,7 +157,10 @@ export function parseBackupJSON(jsonStr: string): BackupPayload | null {
     const backup = JSON.parse(jsonStr);
     if (backup && Array.isArray(backup.leads)) {
       return {
-        leads: backup.leads,
+        leads: backup.leads.map((l: Lead) => ({
+          ...l,
+          tags: ensureLeadTag(l.tags, DEFAULT_LEAD_TAG),
+        })),
         columns: Array.isArray(backup.columns) ? backup.columns : undefined,
         searches: Array.isArray(backup.searches) ? backup.searches : undefined,
         settings: backup.settings && typeof backup.settings === 'object' ? backup.settings : undefined,

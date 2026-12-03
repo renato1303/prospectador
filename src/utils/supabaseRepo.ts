@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AppSettings, Interaction, KanbanColumn, Lead, SearchQuery, WebsiteStatus } from '../types';
 import { DEFAULT_COLUMNS, DEFAULT_SETTINGS } from './storage';
-import { normalizeBrPhone } from './status';
+import { DEFAULT_LEAD_TAG, ensureLeadTag, hasTagInsensitive, normalizeBrPhone } from './status';
 
 export interface CrmLeadRow {
   id: string;
@@ -111,7 +111,7 @@ export function leadToRow(lead: Lead, userId: string): CrmLeadRow {
     website_uri: lead.websiteUri || '',
     status: normalizeStatus(lead.status),
     column_id: lead.columnId || 'novo_lead',
-    tags: Array.isArray(lead.tags) ? lead.tags : [],
+    tags: ensureLeadTag(lead.tags, DEFAULT_LEAD_TAG),
     notes: lead.notes || '',
     deal_value: Number(lead.dealValue) || 0,
     next_follow_up: lead.nextFollowUp || null,
@@ -229,13 +229,29 @@ export async function fetchAllUserData(client: SupabaseClient, userId: string, e
 
   const colIds = new Set(columns.map((c) => c.id));
   const firstColId = columns[0]?.id || 'novo_lead';
+  const leadsNeedingSync: Lead[] = [];
   const leads: Lead[] = (leadsRes.data || []).map((r) => {
-    const l = rowToLead(r as CrmLeadRow);
+    let l = rowToLead(r as CrmLeadRow);
+    let dirty = false;
     if (!colIds.has(l.columnId)) {
-      return { ...l, columnId: firstColId };
+      l = { ...l, columnId: firstColId };
+      dirty = true;
+    }
+    if (!hasTagInsensitive(l.tags, DEFAULT_LEAD_TAG)) {
+      l = { ...l, tags: ensureLeadTag(l.tags, DEFAULT_LEAD_TAG) };
+      dirty = true;
+    }
+    if (dirty) {
+      leadsNeedingSync.push(l);
     }
     return l;
   });
+
+  if (leadsNeedingSync.length > 0) {
+    upsertLeadsRemote(client, userId, leadsNeedingSync).catch((err) => {
+      console.error('Error backfilling default lead tag in Supabase:', err);
+    });
+  }
 
   const searches: SearchQuery[] = (searchesRes.data || []).map((r) => rowToSearch(r as CrmSearchRow));
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SupabaseClient, User } from '@supabase/supabase-js';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Database, Download } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { ImportScreen } from './components/ImportScreen';
 import { KanbanScreen } from './components/KanbanScreen';
@@ -25,7 +25,6 @@ import {
   DEFAULT_SETTINGS,
   exportBackupJSON,
   parseBackupJSON,
-  importBackupJSON,
   hasLocalStorageData,
 } from './utils/storage';
 import { initSupabase, PublicRuntimeConfig } from './utils/supabaseClient';
@@ -41,23 +40,23 @@ import {
   subscribeUserCrm,
 } from './utils/supabaseRepo';
 import { Lead, KanbanColumn, SearchQuery, AppSettings } from './types';
-import { newId, normalizeBrPhone, WEBSITE_STATUS_LABELS } from './utils/status';
+import { DEFAULT_LEAD_TAG, ensureLeadTag, newId, normalizeBrPhone, WEBSITE_STATUS_LABELS } from './utils/status';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>('import');
 
-  // Supabase & Auth state
+  // Supabase & Auth state (Supabase is the sole source of truth)
   const [runtimeConfig, setRuntimeConfig] = useState<PublicRuntimeConfig | null>(null);
   const [supabase, setSupabase] = useState<SupabaseClient | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [dataLoading, setDataLoading] = useState<boolean>(false);
 
-  // CRM state
-  const [leads, setLeads] = useState<Lead[]>(() => loadLeads());
-  const [columns, setColumns] = useState<KanbanColumn[]>(() => loadColumns());
-  const [searches, setSearches] = useState<SearchQuery[]>(() => loadSearches());
-  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  // CRM state (populated exclusively from Supabase once authenticated)
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [columns, setColumns] = useState<KanbanColumn[]>(DEFAULT_COLUMNS);
+  const [searches, setSearches] = useState<SearchQuery[]>([]);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
 
   const leadsRef = useRef<Lead[]>(leads);
   leadsRef.current = leads;
@@ -193,7 +192,6 @@ export default function App() {
         'Importar dados do navegador?',
         `Encontramos ${parts.join(' e ')} salvos localmente neste navegador. Deseja importar esses dados para sua conta Supabase agora?`,
         async () => {
-          localStorage.setItem(migratedFlagKey, 'true');
           try {
             const localLeads = loadLeads();
             const localCols = loadColumns();
@@ -226,6 +224,7 @@ export default function App() {
             await saveSettingsRemote(supabase, user.id, localSettings, user.email);
 
             const refreshed = await fetchAllUserData(supabase, user.id, user.email);
+            localStorage.setItem(migratedFlagKey, 'true');
             if (active) {
               setLeads(refreshed.leads);
               setColumns(refreshed.columns);
@@ -306,16 +305,39 @@ export default function App() {
     };
   }, [supabase, user]);
 
-  const isRemoteMode = Boolean(supabase && user);
+  // Keep passive localStorage backup synced ONLY after initial migration decision
+  useEffect(() => {
+    if (!user || dataLoading) return;
+    if (localStorage.getItem(`leadsite_migrated_${user.id}`) !== 'true') return;
+    saveLeads(leads);
+  }, [leads, user, dataLoading]);
+
+  useEffect(() => {
+    if (!user || dataLoading) return;
+    if (localStorage.getItem(`leadsite_migrated_${user.id}`) !== 'true') return;
+    saveColumns(columns);
+  }, [columns, user, dataLoading]);
+
+  useEffect(() => {
+    if (!user || dataLoading) return;
+    if (localStorage.getItem(`leadsite_migrated_${user.id}`) !== 'true') return;
+    saveSearches(searches);
+  }, [searches, user, dataLoading]);
+
+  useEffect(() => {
+    if (!user || dataLoading) return;
+    if (localStorage.getItem(`leadsite_migrated_${user.id}`) !== 'true') return;
+    saveSettings(settings);
+  }, [settings, user, dataLoading]);
 
   const handleUpdateLeads = (newLeads: Lead[]) => {
-    const prevLeads = leadsRef.current;
-    setLeads(newLeads);
-
-    if (!isRemoteMode || !supabase || !user) {
-      saveLeads(newLeads);
+    if (!supabase || !user) {
+      showToast('Faça login no Supabase para salvar alterações.', 'error');
       return;
     }
+
+    const prevLeads = leadsRef.current;
+    setLeads(newLeads);
 
     const prevMap = new Map(prevLeads.map((l) => [l.id, l]));
     const newIds = new Set(newLeads.map((l) => l.id));
@@ -343,11 +365,11 @@ export default function App() {
   };
 
   const handleUpdateColumns = (newCols: KanbanColumn[]) => {
-    setColumns(newCols);
-    if (!isRemoteMode || !supabase || !user) {
-      saveColumns(newCols);
+    if (!supabase || !user) {
+      showToast('Faça login no Supabase para salvar colunas.', 'error');
       return;
     }
+    setColumns(newCols);
     saveColumnsRemote(supabase, user.id, newCols).catch((err) => {
       console.error('Error saving columns to Supabase:', err);
       showToast('Erro ao salvar colunas no Supabase.', 'error');
@@ -355,19 +377,25 @@ export default function App() {
   };
 
   const handleUpdateSettings = (newSettings: Partial<AppSettings>) => {
-    const updated = { ...settingsRef.current, ...newSettings };
-    setSettings(updated);
-    if (!isRemoteMode || !supabase || !user) {
-      saveSettings(updated);
+    if (!supabase || !user) {
+      showToast('Faça login no Supabase para salvar configurações.', 'error');
       return;
     }
+    const updated = { ...settingsRef.current, ...newSettings };
+    setSettings(updated);
     saveSettingsRemote(supabase, user.id, updated, user.email).catch((err) => {
       console.error('Error saving settings to Supabase:', err);
       showToast('Erro ao salvar configurações no Supabase.', 'error');
     });
   };
 
-  const handleAddLeadsBatch = (newLeadsBatch: Partial<Lead>[]): { addedCount: number; skippedCount: number } => {
+  const handleAddLeadsBatch = async (
+    newLeadsBatch: Partial<Lead>[]
+  ): Promise<{ addedCount: number; skippedCount: number }> => {
+    if (!supabase || !user) {
+      throw new Error('Conecte-se à sua conta Supabase antes de importar leads.');
+    }
+
     const currentLeads = leadsRef.current;
     const firstColId = columns[0]?.id || 'novo_lead';
     const now = new Date().toISOString();
@@ -389,7 +417,7 @@ export default function App() {
         websiteUri: lData.websiteUri || '',
         status: st,
         columnId: firstColId,
-        tags: lData.tags || ['Importação', WEBSITE_STATUS_LABELS[st]],
+        tags: ensureLeadTag(lData.tags || ['Importação', WEBSITE_STATUS_LABELS[st]], DEFAULT_LEAD_TAG),
         notes: lData.notes || '',
         dealValue: 0,
         createdAt: now,
@@ -430,32 +458,21 @@ export default function App() {
     }
 
     if (uniqueBatch.length > 0) {
+      await upsertLeadsRemote(supabase, user.id, uniqueBatch);
       const updated = [...uniqueBatch, ...currentLeads];
       setLeads(updated);
-      if (isRemoteMode && supabase && user) {
-        upsertLeadsRemote(supabase, user.id, uniqueBatch).catch((err) => {
-          console.error('Error importing batch to Supabase:', err);
-          showToast('Erro ao salvar lote de leads no Supabase.', 'error');
-        });
-      } else {
-        saveLeads(updated);
-      }
     }
 
     return { addedCount, skippedCount };
   };
 
   const handleSaveSearchQuery = (query: SearchQuery) => {
-    setSearches((prev) => {
-      const updated = [query, ...prev];
-      if (!isRemoteMode) saveSearches(updated);
-      return updated;
+    if (!supabase || !user) return;
+    setSearches((prev) => [query, ...prev]);
+    insertSearchRemote(supabase, user.id, query).catch((err) => {
+      console.error('Error saving search to Supabase:', err);
+      showToast('Erro ao salvar histórico de busca no Supabase.', 'error');
     });
-    if (isRemoteMode && supabase && user) {
-      insertSearchRemote(supabase, user.id, query).catch((err) => {
-        console.error('Error saving search to Supabase:', err);
-      });
-    }
   };
 
   const handleOpenWhatsApp = (lead: Lead, customText?: string) => {
@@ -529,6 +546,7 @@ export default function App() {
   };
 
   const handleDeleteLead = (leadId: string, leadName?: string) => {
+    if (!supabase || !user) return;
     askConfirm(
       'Excluir Lead',
       `Tem certeza que deseja excluir o lead "${leadName || 'selecionado'}" do CRM?`,
@@ -537,14 +555,10 @@ export default function App() {
         setLeads(updated);
         setSelectedLeadForDetail((prev) => (prev && prev.id === leadId ? null : prev));
 
-        if (isRemoteMode && supabase && user) {
-          deleteLeadRemote(supabase, user.id, leadId).catch((err) => {
-            console.error('Error deleting lead from Supabase:', err);
-            showToast('Erro ao excluir lead no Supabase.', 'error');
-          });
-        } else {
-          saveLeads(updated);
-        }
+        deleteLeadRemote(supabase, user.id, leadId).catch((err) => {
+          console.error('Error deleting lead from Supabase:', err);
+          showToast('Erro ao excluir lead no Supabase.', 'error');
+        });
         showToast('Lead excluído.', 'success');
       }
     );
@@ -560,17 +574,9 @@ export default function App() {
   };
 
   const handleImportBackup = async (jsonStr: string): Promise<boolean> => {
+    if (!supabase || !user) return false;
     const parsed = parseBackupJSON(jsonStr);
     if (!parsed) return false;
-
-    if (!isRemoteMode || !supabase || !user) {
-      if (!importBackupJSON(jsonStr)) return false;
-      setLeads(loadLeads());
-      setColumns(loadColumns());
-      setSearches(loadSearches());
-      setSettings(loadSettings());
-      return true;
-    }
 
     try {
       await deleteAllLeadsRemote(supabase, user.id);
@@ -601,35 +607,27 @@ export default function App() {
   };
 
   const handleRestoreDefaultColumns = async () => {
+    if (!supabase || !user) return;
     setColumns(DEFAULT_COLUMNS);
-    if (isRemoteMode && supabase && user) {
-      try {
-        await saveColumnsRemote(supabase, user.id, DEFAULT_COLUMNS);
-        showToast('Colunas padrão do CRM restauradas com sucesso!', 'success');
-      } catch (err) {
-        console.error('Error restoring default columns:', err);
-        showToast('Erro ao restaurar colunas no Supabase.', 'error');
-      }
-    } else {
-      saveColumns(DEFAULT_COLUMNS);
+    try {
+      await saveColumnsRemote(supabase, user.id, DEFAULT_COLUMNS);
       showToast('Colunas padrão do CRM restauradas com sucesso!', 'success');
+    } catch (err) {
+      console.error('Error restoring default columns:', err);
+      showToast('Erro ao restaurar colunas no Supabase.', 'error');
     }
   };
 
   const handleClearAllLeads = async () => {
+    if (!supabase || !user) return;
     setLeads([]);
     setSelectedLeadForDetail(null);
-    if (isRemoteMode && supabase && user) {
-      try {
-        await deleteAllLeadsRemote(supabase, user.id);
-        showToast('Todos os leads do CRM foram apagados.', 'success');
-      } catch (err) {
-        console.error('Error clearing leads from Supabase:', err);
-        showToast('Erro ao apagar leads no Supabase.', 'error');
-      }
-    } else {
-      saveLeads([]);
+    try {
+      await deleteAllLeadsRemote(supabase, user.id);
       showToast('Todos os leads do CRM foram apagados.', 'success');
+    } catch (err) {
+      console.error('Error clearing leads from Supabase:', err);
+      showToast('Erro ao apagar leads no Supabase.', 'error');
     }
   };
 
@@ -637,6 +635,10 @@ export default function App() {
     if (!supabase) return;
     await supabase.auth.signOut();
     setUser(null);
+    setLeads([]);
+    setColumns(DEFAULT_COLUMNS);
+    setSearches([]);
+    setSettings(DEFAULT_SETTINGS);
     setSelectedLeadForDetail(null);
     setSelectedLeadForAi(null);
   };
@@ -649,7 +651,54 @@ export default function App() {
     );
   }
 
-  if (supabase && !user) {
+  if (!supabase) {
+    const localBackup = hasLocalStorageData();
+    return (
+      <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-6">
+        <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-8 space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <Database className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">Configure o Supabase para continuar</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                O LeadSite CRM agora utiliza o Supabase como única fonte de dados.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 space-y-2 leading-relaxed">
+            <p className="font-semibold text-slate-900 dark:text-white">Variáveis obrigatórias no front-end (Vercel / .env):</p>
+            <ul className="list-disc pl-4 space-y-1 font-mono text-[11px]">
+              <li>VITE_SUPABASE_URL</li>
+              <li>VITE_SUPABASE_ANON_KEY</li>
+            </ul>
+            <p className="text-slate-500 dark:text-slate-400 pt-1">
+              Após adicionar essas variáveis no painel da Vercel, faça um <strong>Redeploy</strong> (sem cache) e recarregue esta página.
+            </p>
+          </div>
+
+          {localBackup.leadsCount > 0 && (
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Você tem <strong>{localBackup.leadsCount} lead(s)</strong> salvos neste navegador.
+              </p>
+              <button
+                type="button"
+                onClick={() => exportBackupJSON()}
+                className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-medium transition-all shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" /> Exportar Backup JSON
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
     return <AuthScreen supabase={supabase} />;
   }
 
@@ -662,7 +711,7 @@ export default function App() {
         updateSettings={handleUpdateSettings}
         savedLeadsCount={leads.length}
         userEmail={user?.email}
-        onSignOut={supabase ? handleSignOut : undefined}
+        onSignOut={handleSignOut}
       />
 
       <main className="flex-1 overflow-y-auto">
@@ -718,13 +767,10 @@ export default function App() {
                     'Tem certeza que deseja apagar todo o histórico de buscas realizadas?',
                     () => {
                       setSearches([]);
-                      if (isRemoteMode && supabase && user) {
-                        clearSearchesRemote(supabase, user.id).catch((err) => {
-                          console.error('Error clearing searches:', err);
-                        });
-                      } else {
-                        saveSearches([]);
-                      }
+                      clearSearchesRemote(supabase, user.id).catch((err) => {
+                        console.error('Error clearing searches:', err);
+                        showToast('Erro ao limpar histórico no Supabase.', 'error');
+                      });
                       showToast('Histórico de buscas limpo.', 'success');
                     }
                   );
